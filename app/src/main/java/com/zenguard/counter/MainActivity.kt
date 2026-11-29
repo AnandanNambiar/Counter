@@ -240,10 +240,7 @@ fun TapCounter(
                 dao.ensureRow(counterId, date)
                 dao.increment(counterId, date)
                 val newCount = dao.getCount(counterId, date) ?: 0
-                if (newCount > 0 && newCount % 108 == 0) {
-                    slotDao.ensureRow()
-                    slotDao.addToken()
-                }
+                awardTokenIfNew(context, counterId, date, newCount)
                 session++
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
@@ -263,8 +260,7 @@ fun TapCounter(
                 vibrator?.vibrate(
                     VibrationEffect.createOneShot(800, VibrationEffect.DEFAULT_AMPLITUDE)
                 )
-                slotDao.ensureRow()
-                slotDao.addToken()
+                awardTokenIfNew(context, counterId, d, newCount)
             }
         }
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

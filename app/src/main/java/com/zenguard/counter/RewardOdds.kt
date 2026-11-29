@@ -2,14 +2,17 @@ package com.zenguard.counter
 
 import kotlin.random.Random
 
+/** Tokens needed for one spin. One token is earned per completed mala. */
+const val SPIN_COST = 10
+
 /**
  * Spin odds live only in this file (tuned quietly on purpose).
  * pick() returns a tier (0 = small, 1 = medium, 2 = jackpot) or -1 for "no win this time".
  */
 object RewardOdds {
-    private const val WIN_CHANCE = 0.62
-    private const val GUARANTEE_AFTER = 4          // dry spins before a win is guaranteed
-    private val tierWeights = doubleArrayOf(0.68, 0.26, 0.06)
+    private const val WIN_CHANCE = 0.80
+    private const val GUARANTEE_AFTER = 2          // dry spins before a win is guaranteed
+    private val tierWeights = doubleArrayOf(0.62, 0.30, 0.08)
 
     fun pick(dryCount: Int, rng: Random = Random.Default): Int {
         if (dryCount < GUARANTEE_AFTER && rng.nextDouble() >= WIN_CHANCE) return -1

@@ -266,7 +266,7 @@ fun RewardsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     val rewards by dao.observeAll().collectAsState(initial = emptyList())
     val slot by slotDao.observe().collectAsState(initial = null)
-    val spinReady = (slot?.tokens ?: 0) > 0
+    val spinReady = (slot?.tokens ?: 0) >= SPIN_COST
 
     var spinning by remember { mutableStateOf(false) }
     var lightsOn by remember { mutableStateOf(false) }
@@ -326,7 +326,7 @@ fun RewardsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             val dry = slotDao.get()?.dryCount ?: 0
             val wonTier = RewardOdds.pick(dry)
             val reward = if (wonTier >= 0) rewardForTier(rewards, wonTier) else null
-            val spent = slotDao.applySpin(if (reward != null) 0 else dry + 1)
+            val spent = slotDao.applySpin(if (reward != null) 0 else dry + 1, SPIN_COST)
             if (spent == 0) {
                 shown = "No spin available."
                 return@launch
@@ -385,7 +385,7 @@ fun RewardsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
         // Tokens are never shown as a number
         Text(
-            if (spinReady) "A spin is ready!" else "No spin yet. Complete a mala to earn one.",
+            if (spinReady) "A spin is ready!" else if (spinReady) "A spin is ready!" else "No spin yet. Keep completing malas.",
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(modifier = Modifier.height(8.dp))
