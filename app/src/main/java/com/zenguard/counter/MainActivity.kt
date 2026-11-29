@@ -1,6 +1,7 @@
 package com.zenguard.counter
 
 import android.media.MediaPlayer
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import android.media.MediaMetadataRetriever
@@ -11,6 +12,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.icu.util.Calendar
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -109,10 +111,6 @@ class MainActivity : ComponentActivity() {
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        WorkManager.getInstance(this).enqueue(
-            OneTimeWorkRequestBuilder<ReminderWorker>()
-                .setInputData(workDataOf("ignoreQuiet" to true)).build()
-        )
 
         val request = PeriodicWorkRequestBuilder<ReminderWorker>(2, TimeUnit.HOURS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -121,7 +119,7 @@ class MainActivity : ComponentActivity() {
             request
         )
 
-        readIntent(intent)
+        if (savedInstanceState == null) readIntent(intent)
         enableEdgeToEdge()
         setContent {
             CounterTheme {
@@ -511,6 +509,7 @@ fun App(
             onHistory = { screen = Screen.History(null) },
             onRewards = { screen = Screen.Rewards },
             onMeditate = { screen = Screen.Meditation },
+            onCalendar = { screen = Screen.Calendar},
             modifier = modifier
         )
         is Screen.Count -> TapCounter(
@@ -523,6 +522,7 @@ fun App(
         is Screen.History -> HistoryScreen(s.counter, onBack = goBack, modifier = modifier)
         is Screen.Rewards -> RewardsScreen(onBack = goBack, modifier = modifier)
         is Screen.Meditation -> MeditationScreen(onBack = goBack, modifier = modifier)
+        is Screen.Calendar -> CalendarScreen(onBack = goBack, modifier = modifier)
     }
 }
 
@@ -532,6 +532,7 @@ fun CounterList(
     onHistory: () -> Unit,
     onRewards: () -> Unit,
     onMeditate: () -> Unit,
+    onCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -541,6 +542,7 @@ fun CounterList(
     val today = LocalDate.now().toString()
     val counters by remember(today) { dao.observeSummaries(today) }
         .collectAsState(initial = emptyList())
+    val allCounters by dao.observeAll().collectAsState(initial = emptyList())
     var newName by remember { mutableStateOf("") }
     var homeMenu by remember { mutableStateOf(false) }
 
@@ -637,6 +639,9 @@ fun CounterList(
             TextButton(onClick = onHistory) { Text("View history") }
             TextButton(onClick = onRewards) { Text("Rewards") }
             TextButton(onClick = onMeditate) { Text("Meditate") }
+            IconButton(onClick = onCalendar) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar")
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -651,7 +656,8 @@ fun CounterList(
             Button(onClick = {
                 if (newName.isNotBlank()) {
                     val name = newName.trim()
-                    scope.launch { dao.add(Counter(name = name)) }
+                    scope.launch { dao.add(Counter(name = name, colorIndex = allCounters.size % counterPalette.size)) }
+
                     newName = ""
                 }
             }) { Text("Add") }
@@ -664,6 +670,8 @@ fun CounterList(
                 var renameOpen by remember { mutableStateOf(false) }
                 var deleteOpen by remember { mutableStateOf(false) }
                 var renameText by remember { mutableStateOf(c.name) }
+                var colorOpen by remember { mutableStateOf(false) }
+                val currentColor = allCounters.firstOrNull { it.id == c.id }?.colorIndex ?: 0
 
                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Row(
@@ -676,7 +684,16 @@ fun CounterList(
                                 .clickable { onOpen(Counter(id = c.id, name = c.name)) }
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            Text(text = c.name, style = MaterialTheme.typography.titleLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(counterColor(currentColor))
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = c.name, style = MaterialTheme.typography.titleLarge)
+                            }
                             Text("Today: ${c.today} (108 × ${c.today / 108})")
                             Text("Lifetime: ${c.lifetime}  (108 × ${c.lifetime / 108})")
                         }
@@ -696,6 +713,15 @@ fun CounterList(
                                         renameOpen = true
                                     }
                                 )
+
+                                DropdownMenuItem(
+                                    text = { Text("Change colour") },
+                                    onClick = {
+                                        menuOpen = false
+                                        colorOpen = true
+                                    }
+                                )
+
                                 DropdownMenuItem(
                                     text = { Text("Delete") },
                                     onClick = {
@@ -733,6 +759,40 @@ fun CounterList(
                         }
                     )
                 }
+                if (colorOpen) {
+                    AlertDialog(
+                        onDismissRequest = { colorOpen = false },
+                        title = { Text("Colour for ${c.name}") },
+                        text = {
+                            Column {
+                                counterPalette.indices.chunked(4).forEach { rowIdx ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    ) {
+                                        rowIdx.forEach { i ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(if (i == currentColor) 48.dp else 38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(counterPalette[i])
+                                                    .clickable {
+                                                        scope.launch { dao.setColor(c.id, i) }
+                                                        colorOpen = false
+                                                    }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { colorOpen = false }) { Text("Close") }
+                        }
+                    )
+                }
+
                 if (deleteOpen) {
                     AlertDialog(
                         onDismissRequest = { deleteOpen = false },
@@ -761,6 +821,7 @@ sealed interface Screen {
     object Home : Screen
     object Rewards : Screen
     object Meditation : Screen
+    object Calendar : Screen
     data class Count(val counter: Counter) : Screen
     data class History(val counter: Counter?) : Screen
 }
@@ -773,6 +834,7 @@ val screenSaver = Saver<Screen, List<Any?>>(
             is Screen.Meditation -> listOf("meditation")
             is Screen.Count -> listOf("count", s.counter.id, s.counter.name)
             is Screen.History -> listOf("history", s.counter?.id, s.counter?.name)
+            is Screen.Calendar -> listOf("calender")
         }
     },
     restore = { l ->
@@ -783,6 +845,7 @@ val screenSaver = Saver<Screen, List<Any?>>(
             )
             "rewards" -> Screen.Rewards
             "meditation" -> Screen.Meditation
+            "calendar" -> Screen.Calendar
             else -> Screen.Home
         }
     }
@@ -825,77 +888,6 @@ fun HistoryScreen(
                         Text(r.date, modifier = Modifier.weight(1f))
                         if (counter == null) Text(r.name, modifier = Modifier.weight(1f))
                         Text("${r.count}  (108 × ${r.count / 108})")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun RewardsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val dao = remember { AppDatabase.get(context).rewardDao() }
-    val scope = rememberCoroutineScope()
-    val rewards by dao.observeAll().collectAsState(initial = emptyList())
-    var newName by remember { mutableStateOf("") }
-    var tier by remember { mutableStateOf(0) }
-    val tierNames = listOf("Small", "Medium", "Jackpot")
-
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-        }
-        Text("Rewards", style = MaterialTheme.typography.headlineMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it },
-            label = { Text("New reward") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tierNames.forEachIndexed { i, label ->
-                FilterChip(
-                    selected = tier == i,
-                    onClick = { tier = i },
-                    label = { Text(label) }
-                )
-            }
-        }
-        Button(onClick = {
-            if (newName.isNotBlank()) {
-                val name = newName.trim()
-                val t = tier
-                scope.launch { dao.add(Reward(name = name, tier = t)) }
-                newName = ""
-            }
-        }) { Text("Add reward") }
-
-        LazyColumn {
-            tierNames.forEachIndexed { i, label ->
-                val inTier = rewards.filter { it.tier == i }
-                item {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-                    )
-                }
-                if (inTier.isEmpty()) item { Text("None yet") }
-                items(inTier, key = { it.id }) { r ->
-                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(r.name, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { scope.launch { dao.delete(r.id) } }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete")
-                            }
-                        }
                     }
                 }
             }
@@ -1012,6 +1004,11 @@ fun ColumnScope.SessionsSection(unlocked: Int) {
         playingId = null
     }
     DisposableEffect(Unit) { onDispose { player?.release() } }
+    val view = LocalView.current
+    DisposableEffect(playingId) {
+        view.keepScreenOn = playingId != null
+        onDispose { view.keepScreenOn = false }
+    }
     var pickedUri by remember { mutableStateOf<Uri?>(null) }
     var trackName by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(0) }

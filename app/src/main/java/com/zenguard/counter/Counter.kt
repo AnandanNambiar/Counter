@@ -11,5 +11,6 @@ data class Counter(
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "1.0") val focusIntervalSec: Double = 1.0,
     @ColumnInfo(defaultValue = "1") val focusTargetMalas: Int = 1,
-    @ColumnInfo(defaultValue = "108") val dailyTarget: Int = 108
+    @ColumnInfo(defaultValue = "108") val dailyTarget: Int = 108,
+    val colorIndex: Int = 0
 )

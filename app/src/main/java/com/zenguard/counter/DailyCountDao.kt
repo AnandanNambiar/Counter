@@ -57,4 +57,7 @@ interface DailyCountDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(list: List<DailyCount>)
 
+    @Query("SELECT * FROM daily_count")
+    fun observeAllRows(): Flow<List<DailyCount>>
+
 }

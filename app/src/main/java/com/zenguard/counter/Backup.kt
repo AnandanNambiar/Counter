@@ -3,6 +3,7 @@ package com.zenguard.counter
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class BackupData(
     val version: Int,
@@ -148,9 +149,9 @@ suspend fun restoreBackup(db: AppDatabase, b: BackupData) {
             db.trackDao().clearAll()
             db.meditationDayDao().clearAll()
             db.rewardDao().insertAll(b.rewards)
-            db.trackDao().insertAll(b.tracks)
+            db.trackDao().insertAll(b.tracks.filter { File(it.filePath).exists() })
             db.meditationDayDao().insertAll(b.meditationDays)
-            b.slot?.let { db.slotStateDao().save(it) }
+            db.slotStateDao().save(b.slot ?: SlotState())
         }
     }
 }

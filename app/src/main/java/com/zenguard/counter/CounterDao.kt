@@ -59,5 +59,8 @@ interface CounterDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(list: List<Counter>)
 
+    @Query("UPDATE counter SET colorIndex = :colorIndex WHERE id = :id")
+    suspend fun setColor(id: Int, colorIndex: Int)
+
 
     }
