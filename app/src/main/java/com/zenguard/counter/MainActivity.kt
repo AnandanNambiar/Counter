@@ -1,6 +1,7 @@
 package com.zenguard.counter
 
 import android.media.MediaPlayer
+import android.view.KeyEvent
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -12,7 +13,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.icu.util.Calendar
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -141,6 +141,19 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         readIntent(intent)
     }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val handler = VolumeKeys.handler
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && handler != null) {
+            if (event.repeatCount == 0) handler()   // holding the key counts only once
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && VolumeKeys.handler != null) return true
+        return super.onKeyUp(keyCode, event)
+    }
 
     private fun readIntent(intent: Intent?) {
         val id = intent?.getIntExtra("counterId", -1) ?: -1
@@ -165,6 +178,9 @@ fun TapCounter(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val vibrator = context.getSystemService(Vibrator::class.java)
+    val view = LocalView.current
+    val settings = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var volumeOn by remember { mutableStateOf(settings.getBoolean("volumeCount", false)) }
 
     val saved by dao.observeCount(counterId, LocalDate.now().toString())
         .collectAsState(initial = 0)
@@ -236,6 +252,36 @@ fun TapCounter(
         }
     }
 
+    // One count: used by the big circle and by the volume button
+    val countOnce: () -> Unit = {
+        scope.launch {
+            val d = LocalDate.now().toString()
+            dao.ensureRow(counterId, d)
+            dao.increment(counterId, d)
+            val newCount = dao.getCount(counterId, d) ?: 0
+            if (newCount > 0 && newCount % 108 == 0) {
+                vibrator?.vibrate(
+                    VibrationEffect.createOneShot(800, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+                slotDao.ensureRow()
+                slotDao.addToken()
+            }
+        }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+// While the toggle is on: volume down counts, and the screen stays awake
+    DisposableEffect(volumeOn, counterId) {
+        if (volumeOn) {
+            VolumeKeys.handler = { countOnce() }
+            view.keepScreenOn = true
+        }
+        onDispose {
+            VolumeKeys.handler = null
+            view.keepScreenOn = false
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
 
         // Back arrow, top left
@@ -268,6 +314,15 @@ fun TapCounter(
                         targetDialog = true
                     }
                 )
+                DropdownMenuItem(
+                    text = { Text(if (volumeOn) "Volume button counting: On" else "Volume button counting: Off") },
+                    onClick = {
+                        menuOpen = false
+                        volumeOn = !volumeOn
+                        settings.edit().putBoolean("volumeCount", volumeOn).apply()
+                    }
+                )
+
                 DropdownMenuItem(
                     text = { Text("History") },
                     onClick = { menuOpen = false; onHistory() }
@@ -364,22 +419,7 @@ fun TapCounter(
                     .size(240.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable {
-                        scope.launch {
-                            val d = LocalDate.now().toString()
-                            dao.ensureRow(counterId, d)
-                            dao.increment(counterId, d)
-                            val newCount = dao.getCount(counterId, d) ?: 0
-                            if (newCount > 0 && newCount % 108 == 0) {
-                                vibrator?.vibrate(
-                                    VibrationEffect.createOneShot(800, VibrationEffect.DEFAULT_AMPLITUDE)
-                                )
-                                slotDao.ensureRow()
-                                slotDao.addToken()
-                            }
-                        }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
+                    .clickable { countOnce() },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -395,6 +435,7 @@ fun TapCounter(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text("${count % 108} / 108", style = MaterialTheme.typography.bodyMedium)
+            if (volumeOn) Text("Volume down counts", style = MaterialTheme.typography.bodySmall)
         }
     }
 
@@ -834,7 +875,7 @@ val screenSaver = Saver<Screen, List<Any?>>(
             is Screen.Meditation -> listOf("meditation")
             is Screen.Count -> listOf("count", s.counter.id, s.counter.name)
             is Screen.History -> listOf("history", s.counter?.id, s.counter?.name)
-            is Screen.Calendar -> listOf("calender")
+            is Screen.Calendar -> listOf("calendar")
         }
     },
     restore = { l ->

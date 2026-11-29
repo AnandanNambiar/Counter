@@ -29,6 +29,8 @@ suspend fun buildBackupJson(db: AppDatabase): String {
                 .put("focusIntervalSec", c.focusIntervalSec)
                 .put("focusTargetMalas", c.focusTargetMalas)
                 .put("dailyTarget", c.dailyTarget)
+                .put("dailyTarget", c.dailyTarget)
+                .put("colorIndex", c.colorIndex)
         )
     }
     root.put("counters", counterArray)
@@ -89,7 +91,8 @@ fun parseBackupJson(json: String): BackupData {
             createdAt = o.getLong("createdAt"),
             focusIntervalSec = o.getDouble("focusIntervalSec"),
             focusTargetMalas = o.getInt("focusTargetMalas"),
-            dailyTarget = o.getInt("dailyTarget")
+            dailyTarget = o.getInt("dailyTarget"),
+            colorIndex = o.optInt("colorIndex", o.getInt("id") % counterPalette.size)
         )
     }
 

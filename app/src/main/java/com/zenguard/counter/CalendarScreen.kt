@@ -1,6 +1,7 @@
 package com.zenguard.counter
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,11 @@ fun CalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val counters by db.counterDao().observeAll().collectAsState(initial = emptyList())
     val rows by db.dailyCountDao().observeAllRows().collectAsState(initial = emptyList())
 
+    // Counters the user has switched off with the chips (ids joined by commas, survives rotation)
+    var hiddenText by rememberSaveable { mutableStateOf("") }
+    val hidden = hiddenText.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+    val shown = counters.filter { it.id !in hidden }
+
     // For each counter: the set of dates (yyyy-MM-dd) where its daily target was reached
     val doneByCounter: Map<Int, Set<String>> = remember(counters, rows) {
         counters.associate { c ->
@@ -67,7 +73,7 @@ fun CalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val weekRows = (offset + daysInMonth + 6) / 7
     val today = LocalDate.now()
     val weekdays = listOf("M", "T", "W", "T", "F", "S", "S")
-    val cellHeight = (26 + maxOf(counters.size, 1) * 8).dp
+    val cellHeight = (26 + maxOf(shown.size, 1) * 8).dp
 
     Column(
         modifier = modifier
@@ -79,6 +85,32 @@ fun CalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         Text("Calendar", style = MaterialTheme.typography.headlineMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Filter chips: tap a counter to show or hide it on the calendar
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            counters.forEach { counter ->
+                FilterChip(
+                    selected = counter.id !in hidden,
+                    onClick = {
+                        val next = if (counter.id in hidden) hidden - counter.id else hidden + counter.id
+                        hiddenText = next.joinToString(",")
+                    },
+                    label = { Text(counter.name) },
+                    leadingIcon = {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(counterColor(counter.colorIndex))
+                        )
+                    }
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
@@ -134,7 +166,7 @@ fun CalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    counters.forEach { counter ->
+                                    shown.forEach { counter ->
                                         val done = doneByCounter[counter.id] ?: emptySet()
                                         StreakLane(
                                             color = counterColor(counter.colorIndex),
@@ -147,26 +179,6 @@ fun CalendarScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Legend
-        if (counters.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            counters.forEach { counter ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(counterColor(counter.colorIndex))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(counter.name)
                 }
             }
         }
